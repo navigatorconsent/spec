@@ -23,9 +23,7 @@ CMPs retain full responsibility for compliance, transparency, and consent storag
 ```
 rfc.md                             Core specification
 decisions.md                      Index of individual decision records
-decisions/                        One file per decision (d-001.md … d-031.md)
-notice.md                         Human + LLM collaboration process
-digital-omnibus-position-paper.md EU Digital Omnibus policy position
+decisions/                        One file per decision (d-001.md onward)
 
 shim/
   navigator-consent-shim.js       Polyfill implementation
@@ -40,7 +38,7 @@ schemas/
   purpose.schema.json             Purpose declaration
   preferences.schema.json         Preference updates
   event.schema.json               Consent events
-  consent-record.schema.json      Audit records
+  consent-record.schema.json      History entries
   regulation-info.schema.json     Regulation info
 ```
 
