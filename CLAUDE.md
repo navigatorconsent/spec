@@ -2,16 +2,15 @@
 
 This repository is a draft RFC proposing `navigator.consent`, a browser API for interoperability between Consent Management Platforms (CMPs) and Privacy Assistant browser extensions. It is exploratory, not production code. No backward compatibility or deprecation concerns apply.
 
-Read `notice.md` for the human-LLM collaboration model. The human decides product direction, design choices, and policy positioning. The LLM implements within approved scope.
+The human decides product direction, design choices, and policy positioning. The LLM implements within approved scope.
 
 # Key files
 
 - `rfc.md` — the normative specification. Source of truth for API surface, types, and behavior.
-- `discussion.md` — all design decisions and open topics. Check here before proposing changes to settled topics (locked decisions are prefixed `L-`, resolved topics have a `Decision:` line).
+- `decisions.md` — index of all design decisions and open topics. Each entry is marked `decided` or `open` and links to its full record in `decisions/`. Check here before proposing changes to settled topics.
 - `shim/navigator-consent-shim.js` — working polyfill that implements the API. Must stay aligned with `rfc.md`.
 - `shim/navigator-consent-shim.d.ts` — TypeScript types. Must stay aligned with `rfc.md` common types.
 - `schemas/` — JSON Schema files (draft 2020-12). Must stay aligned with `rfc.md` type definitions.
-- `digital-omnibus-position-paper.md` — EU policy advocacy. Separate from the technically-neutral RFC.
 
 # Artifact alignment
 
@@ -43,7 +42,7 @@ The companion documentation website lives in a separate repository: https://gith
 
 - Use sub-agents to minimize context exhaustion.
 - Fetch up-to-date sources on the internet using WebSearch or WebFetch when needed.
-- Don't make design decisions without asking the user first (see `notice.md` escalation rule).
+- Don't make design decisions without asking the user first. If a topic changes architecture, trust model, compliance semantics, or user-impact defaults, stop and ask for an explicit decision before proceeding.
 - No tests unless instructed. No extra abstractions beyond what's requested.
-- `discussion.md` is the canonical place for open design questions. Add new topics there rather than making assumptions.
+- `decisions.md` is the canonical place for open design questions. Add new topics there (an index entry plus a `decisions/d-NNN.md` record) rather than making assumptions.
 - Em dashes are lazy writing. Use colons, commas, parenthesis, new sentences instead.
