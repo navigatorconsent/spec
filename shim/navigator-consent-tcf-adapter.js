@@ -170,12 +170,7 @@
         if (purposeIds.length > 0) entry.purposeIds = purposeIds;
       }
 
-      // navigator.consent requires name, domain and privacyPolicyUrl on every
-      // vendor. A vendor the vendor list cannot describe is left out of the
-      // catalogue. Its consent decision is still synced.
-      if (entry.domain && entry.privacyPolicyUrl) {
-        vendors.push(entry);
-      }
+      vendors.push(entry);
     });
 
     return vendors;

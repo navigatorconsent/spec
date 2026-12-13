@@ -479,17 +479,14 @@
   function normalizeCatalogItem(item, itemName, context) {
     if (isObject(item) && typeof item.id === "string" && item.id.length > 0) {
       enforceStringLength(item.id, itemName + ".id", LIMITS.MAX_IDENTIFIER_LENGTH, context);
-      var required = itemName === "vendor" ? ["name", "domain", "privacyPolicyUrl"] : ["name"];
-      required.forEach(function (field) {
-        if (typeof item[field] !== "string" || item[field].length === 0) {
-          throw createError(
-            "ValidationError",
-            "INVALID_" + itemName.toUpperCase(),
-            itemName + " items must include a non-empty string " + field + ".",
-            { field: field }
-          );
-        }
-      });
+      if (typeof item.name !== "string" || item.name.length === 0) {
+        throw createError(
+          "ValidationError",
+          "INVALID_" + itemName.toUpperCase(),
+          itemName + " items must include a non-empty string name.",
+          { field: "name" }
+        );
+      }
       enforceStringLength(item.name, itemName + ".name", LIMITS.MAX_TEXT_LENGTH, context);
       enforceStringLength(item.description, itemName + ".description", LIMITS.MAX_LONG_TEXT_LENGTH, context);
       var result = {
@@ -520,8 +517,22 @@
         });
       }
       if (itemName === "vendor") {
-        result.domain = item.domain;
-        result.privacyPolicyUrl = item.privacyPolicyUrl;
+        // RFC 6.4.2 and D-018 require domain and privacyPolicyUrl. They are
+        // not enforced here yet: their shape is under discussion.
+        ["domain", "privacyPolicyUrl"].forEach(function (field) {
+          if (item[field] === undefined) {
+            return;
+          }
+          if (typeof item[field] !== "string") {
+            throw createError(
+              "ValidationError",
+              "INVALID_VENDOR",
+              "vendor " + field + " must be a string when provided.",
+              { field: field }
+            );
+          }
+          result[field] = item[field];
+        });
         if (item.purposeIds !== undefined) {
           validateIdentifierArray(item.purposeIds, "purposeIds", context);
           result.purposeIds = item.purposeIds.slice();
