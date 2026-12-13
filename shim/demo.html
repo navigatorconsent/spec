@@ -118,7 +118,6 @@
             .registerInterface({
               vendor: "Axeptio Demo CMP",
               prompt: "Allow analytics and personalization?",
-              legalBasis: ["consent"],
               regulation: "gdpr",
               jurisdiction: "eu",
               cmp: {
@@ -141,8 +140,18 @@
           navigator.consent
             .registerVendors(
               [
-                { id: "vendor_analytics", name: "Analytics Vendor" },
-                { id: "vendor_ads", name: "Advertising Vendor" }
+                {
+                  id: "vendor_analytics",
+                  name: "Analytics Vendor",
+                  domain: "analytics.example",
+                  privacyPolicyUrl: "https://analytics.example/privacy"
+                },
+                {
+                  id: "vendor_ads",
+                  name: "Advertising Vendor",
+                  domain: "ads.example",
+                  privacyPolicyUrl: "https://ads.example/privacy"
+                }
               ],
               { registrationId: registrationId }
             )
