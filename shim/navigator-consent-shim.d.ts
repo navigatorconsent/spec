@@ -114,11 +114,24 @@ export interface ConsentHistoryEntry {
   reason?: string;
 }
 
+export interface ConsentError {
+  name:
+    | "NotAllowedError"
+    | "ValidationError"
+    | "NotFoundError"
+    | "ConflictError"
+    | "StateError"
+    | "RateLimitError";
+  message: string;
+  code: string;
+  details?: Record<string, unknown>;
+}
+
 export interface NavigatorConsent {
   registerInterface(payload: InterfaceRegistration): Promise<RegisterInterfaceResult>;
-  registerVendors(vendors: Array<Vendor | string>, options?: { registrationId?: string }): Promise<{ count: number }>;
+  registerVendors(vendors: Vendor[], options?: { registrationId?: string }): Promise<{ count: number }>;
   registerPurposes(
-    purposes: Array<Purpose | string>,
+    purposes: Purpose[],
     options?: { registrationId?: string }
   ): Promise<{ count: number }>;
   requestConsent(request?: {
@@ -163,7 +176,7 @@ export interface NavigatorConsent {
 
 declare global {
   interface Navigator {
-    consent: NavigatorConsent;
+    consent?: NavigatorConsent;
   }
 
   interface Window {

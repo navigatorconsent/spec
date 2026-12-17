@@ -65,6 +65,10 @@
     return value !== null && typeof value === "object" && !Array.isArray(value);
   }
 
+  function cloneJson(value) {
+    return value === undefined ? undefined : JSON.parse(JSON.stringify(value));
+  }
+
   function nowIso() {
     return new Date().toISOString();
   }
@@ -311,8 +315,16 @@
   }
 
   function enforceStringLength(value, fieldName, maxLength, context) {
-    if (typeof value !== "string") {
+    if (value === undefined) {
       return;
+    }
+    if (typeof value !== "string") {
+      throw createError(
+        "ValidationError",
+        "INVALID_FIELD_TYPE",
+        fieldName + " must be a string when provided.",
+        { field: fieldName }
+      );
     }
     if (value.length <= maxLength) {
       return;
@@ -465,36 +477,68 @@
   }
 
   function normalizeCatalogItem(item, itemName, context) {
-    if (typeof item === "string" && item.length > 0) {
-      enforceStringLength(item, itemName + ".id", LIMITS.MAX_IDENTIFIER_LENGTH, context);
-      return {
-        id: item
-      };
-    }
-
     if (isObject(item) && typeof item.id === "string" && item.id.length > 0) {
       enforceStringLength(item.id, itemName + ".id", LIMITS.MAX_IDENTIFIER_LENGTH, context);
+      if (typeof item.name !== "string" || item.name.length === 0) {
+        throw createError(
+          "ValidationError",
+          "INVALID_" + itemName.toUpperCase(),
+          itemName + " items must include a non-empty string name.",
+          { field: "name" }
+        );
+      }
       enforceStringLength(item.name, itemName + ".name", LIMITS.MAX_TEXT_LENGTH, context);
       enforceStringLength(item.description, itemName + ".description", LIMITS.MAX_LONG_TEXT_LENGTH, context);
       var result = {
         id: item.id,
-        name: typeof item.name === "string" ? item.name : undefined,
+        name: item.name,
         description: typeof item.description === "string" ? item.description : undefined
       };
-      if (isObject(item.additionalIDs)) {
+      if (item.additionalIDs !== undefined) {
+        if (!isObject(item.additionalIDs)) {
+          throw createError(
+            "ValidationError",
+            "INVALID_" + itemName.toUpperCase(),
+            itemName + " additionalIDs must be an object map of strings.",
+            { field: "additionalIDs" }
+          );
+        }
         result.additionalIDs = {};
         Object.keys(item.additionalIDs).forEach(function (k) {
-          if (typeof item.additionalIDs[k] === "string") {
-            result.additionalIDs[k] = item.additionalIDs[k];
+          if (typeof item.additionalIDs[k] !== "string") {
+            throw createError(
+              "ValidationError",
+              "INVALID_" + itemName.toUpperCase(),
+              itemName + " additionalIDs must be an object map of strings.",
+              { field: "additionalIDs", key: k }
+            );
           }
+          result.additionalIDs[k] = item.additionalIDs[k];
         });
       }
       if (itemName === "vendor") {
-        if (typeof item.domain === "string") result.domain = item.domain;
-        if (typeof item.privacyPolicyUrl === "string") result.privacyPolicyUrl = item.privacyPolicyUrl;
-        if (Array.isArray(item.purposeIds)) result.purposeIds = item.purposeIds.slice();
+        // RFC 6.4.2 and D-018 require domain and privacyPolicyUrl. They are
+        // not enforced here yet: their shape is under discussion.
+        ["domain", "privacyPolicyUrl"].forEach(function (field) {
+          if (item[field] === undefined) {
+            return;
+          }
+          if (typeof item[field] !== "string") {
+            throw createError(
+              "ValidationError",
+              "INVALID_VENDOR",
+              "vendor " + field + " must be a string when provided.",
+              { field: field }
+            );
+          }
+          result[field] = item[field];
+        });
+        if (item.purposeIds !== undefined) {
+          validateIdentifierArray(item.purposeIds, "purposeIds", context);
+          result.purposeIds = item.purposeIds.slice();
+        }
       }
-      if (itemName === "purpose" && typeof item.legalBasis === "string") {
+      if (itemName === "purpose" && item.legalBasis !== undefined) {
         if (LEGAL_BASIS.indexOf(item.legalBasis) === -1) {
           throw createError("ValidationError", "INVALID_LEGAL_BASIS", "Unsupported legal basis: " + item.legalBasis);
         }
@@ -506,7 +550,7 @@
     throw createError(
       "ValidationError",
       "INVALID_" + itemName.toUpperCase(),
-      itemName + " items must be non-empty strings or objects with a non-empty string id."
+      itemName + " items must be objects with a non-empty string id."
     );
   }
 
@@ -613,7 +657,7 @@
       registrationId: registrationId || undefined,
       domain: domain || getCurrentDomain(),
       source: source || "browser",
-      payload: payload
+      payload: cloneJson(payload)
     };
 
     var listeners = state.listeners.get(type);
@@ -749,7 +793,7 @@
     return snapshot;
   }
 
-  function withdrawRegistrationScope(registration, scope, source, eventType) {
+  function withdrawRegistrationScope(registration, scope, source) {
     var vendorIds = Array.isArray(scope.vendorIds) ? scope.vendorIds : Object.keys(registration.preferences.vendors);
     var purposeIds = Array.isArray(scope.purposeIds) ? scope.purposeIds : Object.keys(registration.preferences.purposes);
 
@@ -783,7 +827,7 @@
       reason: scope.reason || undefined
     });
 
-    emit(eventType || "withdraw", snapshot, source, registration.registrationId, registration.domain);
+    emit("withdraw", snapshot, source, registration.registrationId, registration.domain);
     return snapshot;
   }
 
@@ -1051,6 +1095,7 @@
       validateIdentifierArray(request.purposeIds, "purposeIds", context);
       enforceStringLength(request.reason, "request.reason", LIMITS.MAX_REASON_LENGTH, context);
       emit("consent_request", {
+        registrationId: registrationId,
         vendorIds: request.vendorIds || [],
         purposeIds: request.purposeIds || [],
         reason: request.reason || undefined
@@ -1064,9 +1109,10 @@
       }
       var registrationId = resolveRegistrationId(update.registrationId);
       var registration = getRegistrationById(registrationId);
-      var source =
-        update.source ||
-        (isExtensionContext() ? "privacy_assistant" : "cmp");
+      if (update.source !== undefined && ["cmp", "privacy_assistant", "user"].indexOf(update.source) === -1) {
+        throw createError("ValidationError", "INVALID_SOURCE", "source must be cmp, privacy_assistant or user when provided.");
+      }
+      var source = inferSource();
       var context = {
         source: source,
         registration: registration
@@ -1085,12 +1131,7 @@
       }
       var registrationId = resolveRegistrationId(scope.registrationId);
       var registration = getRegistrationById(registrationId);
-      var source = "cmp";
-      if (isExtensionContext()) {
-        source = "privacy_assistant";
-      } else {
-        assertDomContext("withdraw");
-      }
+      var source = inferSource();
       var context = {
         source: source,
         registration: registration
@@ -1099,7 +1140,7 @@
       validateIdentifierArray(scope.vendorIds, "vendorIds", context);
       validateIdentifierArray(scope.purposeIds, "purposeIds", context);
       enforceStringLength(scope.reason, "scope.reason", LIMITS.MAX_REASON_LENGTH, context);
-      return Promise.resolve(withdrawRegistrationScope(registration, scope, source, "withdraw"));
+      return Promise.resolve(withdrawRegistrationScope(registration, scope, source));
     },
 
     getVendors: function getVendors(filter) {
@@ -1110,17 +1151,23 @@
 
       if (filter.registrationId) {
         var registration = getRegistrationById(filter.registrationId);
+        if (filter.domain && registration.domain !== filter.domain) {
+          return Promise.resolve(result);
+        }
         registration.vendors.forEach(function (vendor) {
-          result.push(vendor);
+          result.push(cloneJson(vendor));
         });
         return Promise.resolve(result);
       }
 
       state.registrations.forEach(function (registration) {
+        if (filter.domain && registration.domain !== filter.domain) {
+          return;
+        }
         registration.vendors.forEach(function (vendor) {
           if (!seen.has(vendor.id)) {
             seen.add(vendor.id);
-            result.push(vendor);
+            result.push(cloneJson(vendor));
           }
         });
       });
@@ -1135,17 +1182,23 @@
 
       if (filter.registrationId) {
         var registration = getRegistrationById(filter.registrationId);
+        if (filter.domain && registration.domain !== filter.domain) {
+          return Promise.resolve(result);
+        }
         registration.purposes.forEach(function (purpose) {
-          result.push(purpose);
+          result.push(cloneJson(purpose));
         });
         return Promise.resolve(result);
       }
 
       state.registrations.forEach(function (registration) {
+        if (filter.domain && registration.domain !== filter.domain) {
+          return;
+        }
         registration.purposes.forEach(function (purpose) {
           if (!seen.has(purpose.id)) {
             seen.add(purpose.id);
-            result.push(purpose);
+            result.push(cloneJson(purpose));
           }
         });
       });
@@ -1170,7 +1223,13 @@
       };
       enforceMutationRate("hide", registration, source);
       enforceStringLength(target.reason, "target.reason", LIMITS.MAX_REASON_LENGTH, context);
-      emit("hide", target, "privacy_assistant", registrationId, getCurrentDomain());
+      emit(
+        "hide",
+        { registrationId: registrationId || undefined, reason: target.reason },
+        "privacy_assistant",
+        registrationId,
+        getCurrentDomain()
+      );
       pushHistoryEntry({
         recordId: "rec_" + (++state.sequence),
         timestamp: nowIso(),
@@ -1201,7 +1260,13 @@
       };
       enforceMutationRate("show", registration, source);
       enforceStringLength(target.reason, "target.reason", LIMITS.MAX_REASON_LENGTH, context);
-      emit("show", target, "privacy_assistant", registrationId, getCurrentDomain());
+      emit(
+        "show",
+        { registrationId: registrationId || undefined, reason: target.reason },
+        "privacy_assistant",
+        registrationId,
+        getCurrentDomain()
+      );
       pushHistoryEntry({
         recordId: "rec_" + (++state.sequence),
         timestamp: nowIso(),
@@ -1221,6 +1286,9 @@
       }
       if (!isObject(query)) {
         throw createError("ValidationError", "INVALID_QUERY", "getHistory query must be an object.");
+      }
+      if (query.registrationId) {
+        getRegistrationById(query.registrationId);
       }
       var effectiveLimit = LIMITS.MAX_HISTORY_QUERY_LIMIT;
       if (typeof query.limit === "number" && query.limit >= 0) {
@@ -1254,12 +1322,16 @@
 
       emit(
         "query",
-        { query: query, count: filtered.length, effectiveLimit: effectiveLimit },
+        {
+          query: { registrationId: query.registrationId, from: query.from, to: query.to, limit: query.limit },
+          count: filtered.length,
+          effectiveLimit: effectiveLimit
+        },
         "privacy_assistant",
         query.registrationId,
         getCurrentDomain()
       );
-      return Promise.resolve(filtered);
+      return Promise.resolve(filtered.map(function (entry) { return cloneJson(entry); }));
     },
 
     listRegistrations: function listRegistrations(filter) {
